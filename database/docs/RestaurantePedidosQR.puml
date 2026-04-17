@@ -1,0 +1,205 @@
+@startuml RestaurantePedidosQR
+!define TABLENAME(x) class x << (T,#FFAAAA) >>
+
+skinparam backgroundColor #f5f5f5
+skinparam classBorderColor #333333
+skinparam arrowColor #333333
+skinparam classBackgroundColor #fffdf7
+skinparam shadowing false
+hide methods
+
+TABLENAME(roles) {
+    id: UUID <<PK>>
+    nombre: VARCHAR(50) <<UNIQUE>>
+    descripcion: TEXT
+    permisos: JSONB
+}
+
+TABLENAME(usuarios) {
+    id: UUID <<PK>>
+    nombre: VARCHAR(100)
+    correo: VARCHAR(100) <<UNIQUE>>
+    contraseña: TEXT
+    id_rol: UUID <<FK>>
+    activo: BOOLEAN
+    ultimo_acceso: TIMESTAMP
+    creado_en: TIMESTAMP
+    actualizado_en: TIMESTAMP
+}
+
+TABLENAME(mesas) {
+    id: UUID <<PK>>
+    numero: INT <<UNIQUE>>
+    codigo_qr: TEXT <<UNIQUE>>
+    estado: VARCHAR(20)
+    capacidad: INT
+    ubicacion: VARCHAR(100)
+    creado_en: TIMESTAMP
+    actualizado_en: TIMESTAMP
+}
+
+TABLENAME(mesero_mesas) {
+    id: UUID <<PK>>
+    id_mesero: UUID <<FK>>
+    id_mesa: UUID <<FK>>
+    asignado_en: TIMESTAMP
+    desasignado_en: TIMESTAMP
+    activo: BOOLEAN
+    unique(id_mesero, id_mesa)
+}
+
+TABLENAME(categorias) {
+    id: UUID <<PK>>
+    nombre: VARCHAR(100) <<UNIQUE>>
+    descripcion: TEXT
+    url_imagen: TEXT
+    orden: INT
+    activo: BOOLEAN
+    creado_en: TIMESTAMP
+    actualizado_en: TIMESTAMP
+}
+
+TABLENAME(productos) {
+    id: UUID <<PK>>
+    nombre: VARCHAR(150)
+    descripcion: TEXT
+    precio: NUMERIC(10,2)
+    id_categoria: UUID <<FK>>
+    url_imagen: TEXT
+    disponible: BOOLEAN
+    minutos_preparacion: INT
+    creado_en: TIMESTAMP
+    actualizado_en: TIMESTAMP
+}
+
+TABLENAME(estados_pedido) {
+    id: UUID <<PK>>
+    nombre: VARCHAR(50) <<UNIQUE>>
+    descripcion: TEXT
+    orden: INT
+}
+
+TABLENAME(pedidos) {
+    id: UUID <<PK>>
+    id_mesa: UUID <<FK>>
+    id_mesero_asignado: UUID <<FK>>
+    id_usuario_aprobó: UUID <<FK>>
+    id_usuario_cobró: UUID <<FK>>
+    id_estado: UUID <<FK>>
+    total: NUMERIC(10,2)
+    notas_especiales: TEXT
+    nombre_cliente_invitado: VARCHAR(120)
+    telefono_cliente_invitado: VARCHAR(25)
+    identificacion_cliente_invitado: VARCHAR(30)
+    token_seguimiento_cliente: VARCHAR(120) <<UNIQUE PARCIAL>>
+    creado_desde_qr: BOOLEAN
+    creado_en: TIMESTAMP
+    enviado_en: TIMESTAMP
+    aprobado_en: TIMESTAMP
+    entregado_en: TIMESTAMP
+    cerrado_en: TIMESTAMP
+    actualizado_en: TIMESTAMP
+}
+
+TABLENAME(detalle_pedido) {
+    id: UUID <<PK>>
+    id_pedido: UUID <<FK>>
+    id_producto: UUID <<FK>>
+    cantidad: INT
+    precio: NUMERIC(10,2)
+    observacion: TEXT
+    estado: VARCHAR(30)
+}
+
+TABLENAME(pagos) {
+    id: UUID <<PK>>
+    id_pedido: UUID <<FK, UNIQUE>>
+    id_cajero: UUID <<FK>>
+    metodo_pago: VARCHAR(50)
+    total_cuenta: NUMERIC(10,2)
+    monto_recibido: NUMERIC(10,2)
+    cambio: NUMERIC(10,2) <<GENERATED>>
+    propina: NUMERIC(10,2)
+    estado_pago: VARCHAR(20)
+    pagado_en: TIMESTAMP
+}
+
+TABLENAME(eventos_pedido) {
+    id: UUID <<PK>>
+    id_pedido: UUID <<FK>>
+    estado_anterior: VARCHAR(50)
+    estado_nuevo: VARCHAR(50)
+    id_usuario: UUID <<FK>>
+    rol_usuario: VARCHAR(50)
+    detalles: JSONB
+    creado_en: TIMESTAMP
+}
+
+TABLENAME(sesiones_usuario) {
+    id: UUID <<PK>>
+    id_usuario: UUID <<FK>>
+    rol_accedido: VARCHAR(50)
+    inicio_sesion: TIMESTAMP
+    cierre_sesion: TIMESTAMP
+    duracion_minutos: INT <<GENERATED>>
+}
+
+TABLENAME(eventos_analitica) {
+    id: UUID <<PK>>
+    tipo_evento: VARCHAR(50)
+    descripcion: TEXT
+    id_referencia: UUID
+    id_usuario: UUID <<FK>>
+    creado_en: TIMESTAMP
+}
+
+roles "1" -- "0..*" usuarios : id_rol
+usuarios "1" -- "0..*" mesero_mesas : id_mesero
+mesas "1" -- "0..*" mesero_mesas : id_mesa
+categorias "1" -- "0..*" productos : id_categoria
+mesas "1" -- "0..*" pedidos : id_mesa
+estados_pedido "1" -- "0..*" pedidos : id_estado
+usuarios "1" -- "0..*" pedidos : id_mesero_asignado
+usuarios "1" -- "0..*" pedidos : id_usuario_aprobó
+usuarios "1" -- "0..*" pedidos : id_usuario_cobró
+pedidos "1" -- "0..*" detalle_pedido : id_pedido
+productos "1" -- "0..*" detalle_pedido : id_producto
+pedidos "1" -- "0..1" pagos : id_pedido
+usuarios "1" -- "0..*" pagos : id_cajero
+pedidos "1" -- "0..*" eventos_pedido : id_pedido
+usuarios "1" -- "0..*" eventos_pedido : id_usuario
+usuarios "1" -- "0..*" sesiones_usuario : id_usuario
+usuarios "1" -- "0..*" eventos_analitica : id_usuario
+
+pagos "0..1" .. "0..*" eventos_analitica : id_referencia (logica)
+
+note right of usuarios
+  Roles base:
+  - admin
+  - mesero
+  - cocina
+  - cajero
+  - cliente
+end note
+
+note right of estados_pedido
+  Estados base:
+  1. pendiente
+  2. aprobado
+  3. en_preparacion
+  4. listo
+  5. entregado
+  6. cerrado
+end note
+
+note right of pedidos
+  Flujo invitado QR:
+  - creado_desde_qr = true exige nombre_cliente_invitado
+  - token_seguimiento_cliente unico cuando no es null
+end note
+
+note right of pagos
+  cambio = monto_recibido - total_cuenta
+end note
+
+@enduml
